@@ -4,6 +4,8 @@ local.properties
 *.apk
 *.jks
 *.keystore
+*.p12
+*.pfx
 *.log
 .idea/
 *.iml
