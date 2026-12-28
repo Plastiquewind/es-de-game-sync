@@ -1,0 +1,11 @@
+.gradle/
+build/
+local.properties
+*.apk
+*.jks
+*.keystore
+*.log
+.idea/
+*.iml
+# Copies of the device's ES-DE files made before testing
+backup/
