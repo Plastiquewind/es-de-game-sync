@@ -11,7 +11,7 @@
 
     <application android:label="ES-DE Game Sync" android:icon="@mipmap/ic_launcher" android:allowBackup="false"
         android:theme="@style/App">
-        <activity android:name=".MainActivity" android:exported="true"
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
             android:configChanges="keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

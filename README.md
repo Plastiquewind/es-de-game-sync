@@ -12,7 +12,7 @@ This is an unofficial companion app, not part of ES-DE.
 - Matches entries by package name, so custom names are kept. A reinstalled game gets its previous name back.
 - Does not bring back an entry you deleted in ES-DE. In the app, select a game or app to show or hide it.
 - Saves the app icon for entries that have no picture. Existing pictures are never replaced.
-- Restarts ES-DE to show changes, only after ES-DE has been on screen for about two seconds.
+- Restarts ES-DE to show changes. After an install or uninstall, it waits until ES-DE has been on screen for about two seconds. After you show or hide a game, it closes ES-DE in the background, so the new list is there when you go back. If a game may still be running, it waits instead.
 - Does nothing while the ROMs folder is unavailable.
 
 ## Setup

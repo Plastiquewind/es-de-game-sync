@@ -95,9 +95,14 @@ final class Ui {
     final class Tile {
         final FrameLayout view = new FrameLayout(c);
         private final ImageView icon = new ImageView(c);
-        private final TextView name, badge;
+        private final TextView name;
+        private final ImageView eye = new ImageView(c);
+        private final boolean inShownSection;
+        private Boolean shown;
 
-        Tile(String label, Runnable onClick) {
+        /** The eye marks a tile that was switched and so no longer fits the section it is in. */
+        Tile(String label, boolean inShownSection, Runnable onClick) {
+            this.inShownSection = inShownSection;
             LinearLayout l = box(LinearLayout.VERTICAL);
             l.setGravity(Gravity.CENTER); l.setPadding(dp(8), dp(10), dp(8), dp(8));
             l.addView(icon, new LinearLayout.LayoutParams(dp(60), dp(60)));
@@ -105,18 +110,20 @@ final class Ui {
             name.setSingleLine(); name.setEllipsize(TextUtils.TruncateAt.END); name.setGravity(Gravity.CENTER); name.setPadding(0, dp(8), 0, 0);
             l.addView(name, new LinearLayout.LayoutParams(-1, -2));
             view.addView(l, new FrameLayout.LayoutParams(-1, -1));
-            badge = text("Hidden", 10, R.color.text);
-            badge.setPadding(dp(5), dp(1), dp(5), dp(1)); badge.setBackground(shape(R.color.badge, 4, false));
-            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END); p.setMargins(0, dp(6), dp(6), 0);
-            view.addView(badge, p);
+            eye.setPadding(dp(3), dp(3), dp(3), dp(3)); eye.setBackground(shape(R.color.badge, 11, false));
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END); p.setMargins(0, dp(6), dp(6), 0);
+            view.addView(eye, p);
             selectable(view, R.color.tile, 12, 1.06f, onClick);
         }
         void setIcon(Bitmap b) { icon.setImageBitmap(b); }
         void setShown(boolean on) {
+            if (shown != null && shown == on) return;
+            shown = on;
             ColorMatrix m = new ColorMatrix(); m.setSaturation(on ? 1 : 0);
             icon.setColorFilter(new ColorMatrixColorFilter(m)); icon.setImageAlpha(on ? 255 : 115);
             name.setTextColor(color(on ? R.color.text : R.color.muted));
-            badge.setVisibility(on ? View.GONE : View.VISIBLE);
+            eye.setImageResource(on ? R.drawable.ic_eye : R.drawable.ic_eye_off);
+            eye.setVisibility(on == inShownSection ? View.GONE : View.VISIBLE);
             view.setContentDescription(name.getText() + (on ? ", shown in ES-DE" : ", hidden"));
         }
     }

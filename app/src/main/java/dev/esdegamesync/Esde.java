@@ -9,11 +9,16 @@ import android.provider.Settings;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.Arrays;
+import java.util.*;
 
 /** Finds out what is on screen and restarts ES-DE through a script that ES-DE runs. */
 final class Esde {
-    private static String lastForeground = "";
+    private static String lastForeground = "", lastActivity = "";
+    /** Packages opened after ES-DE was last on screen. */
+    private static final Set<String> opened = new HashSet<>();
+    /** ES-DE's activities that have not been stopped. */
+    private static final Set<String> visible = new HashSet<>();
+    private static long shownAt;
     private static long lastQuery;
 
     private static final File DATA = new File(Environment.getExternalStorageDirectory(), "ES-DE");
@@ -59,6 +64,15 @@ final class Esde {
     }
     static boolean canOpen(Context c) { return Settings.canDrawOverlays(c); }
 
+    /** Whether Game Sync's own main screen was in front at the last {@link #foreground} call. */
+    static synchronized boolean gameSyncInFront() { return lastActivity.equals(MainActivity.class.getName()); }
+    /** Whether any of these games and emulators was opened after ES-DE was last on screen, so it may still be running. */
+    static synchronized boolean openedSinceEsde(Set<String> playable) { return !Collections.disjoint(opened, playable); }
+    /** Whether ES-DE can be seen, perhaps beside another app or on a second display. */
+    static synchronized boolean isVisible() { return !visible.isEmpty(); }
+    /** When ES-DE last came on screen. */
+    static synchronized long shownAt() { return shownAt; }
+
     /** Package on screen, or "" if unknown. */
     static synchronized String foreground(Context c) {
         long now = System.currentTimeMillis();
@@ -67,19 +81,27 @@ final class Esde {
         UsageEvents.Event e = new UsageEvents.Event();
         while (ev != null && ev.hasNextEvent()) {
             ev.getNextEvent(e);
-            if (e.getEventType() == UsageEvents.Event.ACTIVITY_RESUMED) lastForeground = e.getPackageName();
+            String pkg = e.getPackageName(), activity = String.valueOf(e.getClassName());
+            boolean esde = Library.ESDE.equals(pkg);
+            if (esde && e.getEventType() == UsageEvents.Event.ACTIVITY_STOPPED) visible.remove(activity);
+            if (e.getEventType() != UsageEvents.Event.ACTIVITY_RESUMED) continue;
+            lastForeground = pkg;
+            lastActivity = activity;
+            if (esde) { opened.clear(); visible.add(activity); shownAt = e.getTimeStamp(); }
+            else opened.add(pkg);
         }
         lastQuery = now;
         return lastForeground;
     }
 
-    private static boolean isHome(Context c) {
+    /** Package of the home app, or "" if none is set. */
+    static String home(Context c) {
         Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
         ResolveInfo r = c.getPackageManager().resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
-        return r != null && Library.ESDE.equals(r.activityInfo.packageName);
+        return r != null ? r.activityInfo.packageName : "";
     }
     static void open(Context c) {
-        Intent i = isHome(c) ? new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        Intent i = Library.ESDE.equals(home(c)) ? new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                 : c.getPackageManager().getLaunchIntentForPackage(Library.ESDE);
         if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }

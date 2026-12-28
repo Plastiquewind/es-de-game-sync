@@ -15,6 +15,9 @@ public class SyncService extends Service {
     private Library lib;
     private int onScreen;
     private int attempts;
+    private Set<String> playable = new HashSet<>(); // Empty until the first sync.
+    /** Wall clock times for the restart in the background: asked, done, and the change it did not work for. */
+    private long askedAt, closedAt, failedFor;
     private final Runnable syncTask = this::sync, reloadTask = this::reload;
 
     static void start(Context c) {
@@ -44,6 +47,7 @@ public class SyncService extends Service {
                 .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE)).build());
         thread = new HandlerThread("sync"); thread.start();
         h = new Handler(thread.getLooper());
+        h.post(Esde.RELOAD::delete); // Left behind if we were stopped while waiting for ES-DE to close.
         IntentFilter pk = new IntentFilter();
         pk.addAction(Intent.ACTION_PACKAGE_ADDED); pk.addAction(Intent.ACTION_PACKAGE_REMOVED); pk.addDataScheme("package");
         registerReceiver(events, pk);
@@ -57,7 +61,13 @@ public class SyncService extends Service {
         scheduleSync(300);
         return START_STICKY;
     }
-    @Override public void onDestroy() { unregisterReceiver(events); thread.quitSafely(); super.onDestroy(); }
+    @Override public void onDestroy() {
+        unregisterReceiver(events);
+        h.removeCallbacksAndMessages(null);
+        h.post(() -> { if (askedAt != 0) Esde.RELOAD.delete(); }); // Nobody would open ES-DE again.
+        thread.quitSafely();
+        super.onDestroy();
+    }
     @Override public IBinder onBind(Intent i) { return null; }
 
     private void scheduleSync(long ms) { h.removeCallbacks(syncTask); h.postDelayed(syncTask, ms); }
@@ -73,6 +83,7 @@ public class SyncService extends Service {
                 Library.State s = lib.read(root);
                 if (!s.plan.delete.isEmpty()) { SystemClock.sleep(1500); s = lib.read(root); } // Confirm before deleting.
                 boolean changed = lib.apply(s);
+                playable = s.playable;
                 Esde.installScript(this);
                 Map<String, String> entries = new TreeMap<>(s.in.entries);
                 entries.keySet().removeAll(s.plan.delete);
@@ -90,19 +101,39 @@ public class SyncService extends Service {
         if (store.changedAt() != 0) scheduleReload(300);
     }
 
-    /** Restarts ES-DE once it has been on screen for a few seconds, so never behind a running game. */
+    /**
+     * Gets ES-DE to load the new list. While the user is in Game Sync, ES-DE is closed out of sight and starts anew
+     * when they return. Otherwise it is restarted once it has been on screen for a few seconds. Never behind a game.
+     */
     private void reload() {
         long changedAt = lib.store.changedAt();
         if (changedAt == 0) return;
         if (Esde.STARTED.lastModified() > changedAt) { // It has loaded the new list, whoever restarted it.
             Log.i(TAG, "ES-DE has restarted with the new list");
             lib.store.setChangedAt(0);
-            attempts = 0; onScreen = 0;
+            attempts = 0; onScreen = 0; askedAt = 0; closedAt = 0;
             return;
         }
         if (!Esde.hasUsageAccess(this) || !Esde.canOpen(this) || !Esde.scriptsEnabled()) return;
         if (!getSystemService(PowerManager.class).isInteractive()) { onScreen = 0; return; } // Continues on screen-on.
-        onScreen = Esde.foreground(this).equals(Library.ESDE) ? onScreen + 1 : 0;
+        String front = Esde.foreground(this);
+        if (askedAt != 0) { waitUntilClosed(changedAt, front); return; }
+        boolean closed = closedAt > Esde.STARTED.lastModified();
+        if (!closed && failedFor != changedAt && Esde.gameSyncInFront() && !Esde.isVisible() && !gameMayRun()) {
+            onScreen = 0;
+            if (System.currentTimeMillis() - changedAt >= 1000) { // The user may be switching several games.
+                try {
+                    Esde.RELOAD.createNewFile();
+                    askedAt = System.currentTimeMillis();
+                    Log.i(TAG, "Closing ES-DE in the background");
+                } catch (java.io.IOException e) { Log.w(TAG, "Cannot ask ES-DE to close", e); failedFor = changedAt; }
+            }
+            scheduleReload(250);
+            return;
+        }
+        // After it was closed it loads the new list by itself; give it time to run the script.
+        boolean starting = closed && System.currentTimeMillis() - Esde.shownAt() < 30_000;
+        onScreen = front.equals(Library.ESDE) && !starting ? onScreen + 1 : 0;
         if (onScreen >= 3) {
             onScreen = 0;
             if (++attempts > 2) { Log.w(TAG, "Giving up until the next change or ES-DE start"); attempts = 0; lib.store.setChangedAt(0); return; }
@@ -112,5 +143,27 @@ public class SyncService extends Service {
             return;
         }
         scheduleReload(onScreen > 0 ? 700 : 2500);
+    }
+
+    /** Whether a game may be running. Also true before the first sync, when we cannot tell. */
+    private boolean gameMayRun() { return playable.isEmpty() || Esde.openedSinceEsde(playable); }
+
+    private void waitUntilClosed(long changedAt, String front) {
+        long now = System.currentTimeMillis();
+        boolean stillHidden = !Esde.isVisible() && !gameMayRun(); // If not, withdraw the request.
+        if (stillHidden && Esde.RELOAD.exists() && now - askedAt < 4000) { scheduleReload(250); return; }
+        if (Esde.RELOAD.delete()) {
+            Log.w(TAG, stillHidden ? "ES-DE did not close in the background" : "No longer closing ES-DE, it or a game was opened");
+            failedFor = changedAt; // It will be restarted once it is on screen.
+        } else {
+            Log.i(TAG, "ES-DE closed in the background");
+            closedAt = now;
+            // If the user went back to ES-DE just then, it closed in front of them, and what was behind it may show.
+            // Never cover a game or another app that they opened since.
+            boolean nothingElse = front.equals(Library.ESDE) || front.equals(getPackageName()) || front.equals(Esde.home(this));
+            if (Esde.shownAt() >= askedAt && nothingElse && !gameMayRun()) Esde.open(this);
+        }
+        askedAt = 0;
+        scheduleReload(500);
     }
 }

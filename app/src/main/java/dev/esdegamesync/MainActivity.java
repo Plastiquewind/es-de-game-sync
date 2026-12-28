@@ -33,12 +33,19 @@ public class MainActivity extends Activity {
     private LinearLayout page;
     private ScrollView scroll;
     private TextView status, count;
+    private ViewTreeObserver.OnPreDrawListener restore; // Waiting to put back the two below after a redraw.
+    private Object restoreTag;
+    private int restoreY;
+    private final Map<String, Ui.Tile> tiles = new HashMap<>();
+    private String layout = ""; // What the games screen is made of, apart from each tile's state.
+    private int edits; // Counts show/hide presses, to ignore a read that began before one.
     private final SharedPreferences.OnSharedPreferenceChangeListener onChange = (p, k) -> { if ("checkedAt".equals(k)) load(); };
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         ui = new Ui(this); lib = new Library(this);
         page = ui.box(LinearLayout.VERTICAL);
+        page.setClipChildren(true); // Scrolled tiles must not show through the header.
         setContentView(page);
         getWindow().setDecorFitsSystemWindows(false);
         page.setOnApplyWindowInsetsListener((v, i) -> {
@@ -58,6 +65,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         sections.clear();
+        layout = ""; // Switched tiles move to their section now.
         lib.store.p.registerOnSharedPreferenceChangeListener(onChange);
         load();
     }
@@ -65,6 +73,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() { io.shutdown(); icons.shutdownNow(); super.onDestroy(); }
 
     private void load() {
+        int before = edits;
         io.execute(() -> {
             Data d = new Data();
             try {
@@ -75,9 +84,10 @@ public class MainActivity extends Activity {
             } catch (Exception e) { d.error = e.getMessage(); }
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
+                if (before != edits) { load(); return; }
                 data = d;
                 if (screen == null) screen = lib.store.enabled() && allAllowed() ? Screen.GAMES : Screen.SETUP;
-                draw();
+                if (!updateGames()) draw();
             });
         });
     }
@@ -86,11 +96,42 @@ public class MainActivity extends Activity {
 
     private void go(Screen s) { screen = s; scroll = null; page.removeAllViews(); draw(); }
 
+    /** Refreshes the games screen in place. False if it has to be drawn anew. */
+    private boolean updateGames() {
+        if (screen != Screen.GAMES || tiles.isEmpty() || data.state == null || !layout.equals(layoutOf(sorted()))) return false;
+        Set<String> on = shown();
+        for (Map.Entry<String, Ui.Tile> t : tiles.entrySet()) t.getValue().setShown(on.contains(t.getKey()));
+        status.setText(statusText());
+        updateCount(on);
+        return true;
+    }
+
+    /** Apps with the names used in ES-DE, in display order. */
+    private List<Planner.App> sorted() {
+        Map<String, String> names = new HashMap<>();
+        for (Map.Entry<String, String> e : data.state.in.entries.entrySet()) names.put(e.getValue(), Artwork.baseName(e.getKey()));
+        List<Planner.App> all = new ArrayList<>();
+        for (Planner.App a : data.state.in.apps) {
+            // Hiding a game deletes its entry; keep calling it what the tile already says.
+            String name = names.containsKey(a.pkg) ? names.get(a.pkg) : Artwork.baseName(data.state.in.names.getOrDefault(a.pkg, a.label + ".app"));
+            all.add(new Planner.App(a.pkg, name, a.game));
+        }
+        all.sort(Comparator.comparing((Planner.App a) -> a.label.toLowerCase(Locale.ROOT)).thenComparing(a -> a.pkg));
+        return all;
+    }
+    private String layoutOf(List<Planner.App> all) {
+        StringBuilder b = new StringBuilder().append(lib.store.enabled());
+        for (Planner.App a : all) b.append('\n').append(a.pkg).append(' ').append(a.label);
+        return b.toString();
+    }
+
     private void draw() {
         if (data == null) return;
+        tiles.clear();
         View f = getCurrentFocus();
-        Object tag = f != null ? f.getTag() : null;
-        int y = scroll != null ? scroll.getScrollY() : 0;
+        boolean waiting = restore != null && scroll != null; // Redrawn before the last one was shown.
+        Object tag = waiting ? restoreTag : f != null ? f.getTag() : null;
+        int y = waiting ? restoreY : scroll != null ? scroll.getScrollY() : 0;
         page.removeAllViews();
         LinearLayout header = ui.box(LinearLayout.HORIZONTAL), body = ui.box(LinearLayout.VERTICAL);
         header.setGravity(Gravity.CENTER_VERTICAL); header.setPadding(ui.dp(28), ui.dp(12), ui.dp(28), ui.dp(8)); header.setMinimumHeight(ui.dp(60));
@@ -101,11 +142,21 @@ public class MainActivity extends Activity {
         page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         View first = screen == Screen.GAMES ? games(header, body) : screen == Screen.SETTINGS ? settings(header, body) : setup(header, body);
         ScrollView sv = scroll;
-        sv.post(() -> {
-            sv.scrollTo(0, y);
-            View again = tag != null ? page.findViewWithTag(tag) : null;
-            if (again != null) again.requestFocus(); else if (first != null) first.requestFocus();
-        });
+        // Restore position and selection once laid out but before the first frame, so nothing jumps.
+        // Registered through the page, which stays attached: a replaced scroll view could not remove its listener.
+        if (restore != null) page.getViewTreeObserver().removeOnPreDrawListener(restore);
+        restoreTag = tag; restoreY = y;
+        restore = new ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                page.getViewTreeObserver().removeOnPreDrawListener(this);
+                restore = null;
+                sv.scrollTo(0, y); // Before focusing, which scrolls on if the selected tile has moved.
+                View again = tag != null ? page.findViewWithTag(tag) : null;
+                if (again != null) again.requestFocus(); else if (first != null) first.requestFocus();
+                return false;
+            }
+        };
+        page.getViewTreeObserver().addOnPreDrawListener(restore);
     }
 
     private void title(LinearLayout header, String s, CharSequence detail) {
@@ -119,7 +170,7 @@ public class MainActivity extends Activity {
         header.addView(b, p);
     }
 
-    private View games(LinearLayout header, LinearLayout body) {
+    private CharSequence statusText() {
         Store st = lib.store;
         String problem = data.error != null ? data.error : data.root == null ? "ROMs folder not available" : st.enabled() ? st.problem() : null;
         long t = st.lastChange();
@@ -128,20 +179,22 @@ public class MainActivity extends Activity {
                 : DateUtils.formatDateTime(this, t, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_MONTH));
         android.text.SpannableString dot = new android.text.SpannableString("●  " + s);
         dot.setSpan(new android.text.style.ForegroundColorSpan(ui.color(problem != null ? R.color.accent : st.enabled() ? R.color.ok : R.color.muted)), 0, 1, 0);
-        title(header, "ES-DE Game Sync", dot);
+        return dot;
+    }
+
+    private View games(LinearLayout header, LinearLayout body) {
+        Store st = lib.store;
+        title(header, "ES-DE Game Sync", statusText());
         if (st.enabled()) headerButton(header, "Sync now", this::syncNow); else headerButton(header, "Turn on sync", this::startSync);
         headerButton(header, "Settings", () -> go(Screen.SETTINGS));
         page.addView(ui.hints("A", "Show or hide", null, "Y", "Sync now", (Runnable) this::syncNow,
                 "X", "Settings", (Runnable) () -> go(Screen.SETTINGS), "B", "Exit", (Runnable) this::finish));
         if (data.state == null) return null;
 
-        Map<String, String> names = new HashMap<>();
         Set<String> on = shown();
-        for (Map.Entry<String, String> e : data.state.in.entries.entrySet()) names.put(e.getValue(), Artwork.baseName(e.getKey()));
         List<Planner.App> in = new ArrayList<>(), out = new ArrayList<>();
-        List<Planner.App> all = new ArrayList<>();
-        for (Planner.App a : data.state.in.apps) all.add(new Planner.App(a.pkg, names.getOrDefault(a.pkg, a.label), a.game));
-        all.sort(Comparator.comparing(a -> a.label.toLowerCase(Locale.ROOT)));
+        List<Planner.App> all = sorted();
+        layout = layoutOf(all);
         for (Planner.App a : all) {
             sections.putIfAbsent(a.pkg, on.contains(a.pkg));
             (sections.get(a.pkg) ? in : out).add(a);
@@ -188,9 +241,10 @@ public class MainActivity extends Activity {
                 body.addView(row, p);
             }
             Ui.Tile[] t = new Ui.Tile[1];
-            t[0] = ui.new Tile(a.label, () -> toggle(a, t[0]));
+            t[0] = ui.new Tile(a.label, sections.get(a.pkg), () -> toggle(a, t[0]));
             t[0].setShown(on.contains(a.pkg));
             t[0].view.setTag(a.pkg);
+            tiles.put(a.pkg, t[0]);
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1); if (i % columns > 0) p.leftMargin = gap;
             row.addView(t[0].view, p);
             if (first == null) first = t[0].view;
@@ -215,10 +269,10 @@ public class MainActivity extends Activity {
     }
 
     private void toggle(Planner.App a, Ui.Tile t) {
+        edits++;
         Set<String> on = shown();
         boolean show = !on.contains(a.pkg);
         t.setShown(show);
-        toast(a.label + (show ? " will show in ES-DE" : " is hidden from ES-DE"));
         // Update what we hold, so quick repeated presses behave until the next read.
         if (show) { data.state.plan.add.put("pending:" + a.pkg, a.pkg); on.add(a.pkg); }
         else {

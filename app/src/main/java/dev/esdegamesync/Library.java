@@ -44,7 +44,11 @@ final class Library {
                 && Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState(f)) ? f : null;
     }
 
-    static final class State { File games; Planner.Input in; Planner.Plan plan; }
+    static final class State {
+        File games; Planner.Input in; Planner.Plan plan;
+        /** Games and emulators: anything ES-DE may be counting play time for. */
+        final Set<String> playable = new HashSet<>();
+    }
 
     State read(File root) throws IOException {
         State s = new State();
@@ -76,9 +80,15 @@ final class Library {
                 String pkg = Planner.packageOf(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
                 if (pkg == null) continue;
                 if (own) in.entries.put(f.getName(), pkg); else in.elsewhere.add(pkg);
+                if (!d.getName().equals("androidapps")) s.playable.add(pkg);
             }
         }
         in.elsewhere.addAll(emulators());
+        s.playable.addAll(emulators());
+        for (Planner.App a : in.apps) if (a.game) s.playable.add(a.pkg);
+        // An entry that was just removed may belong to an app that is still running.
+        for (String r : store.set("recent")) s.playable.add(r.substring(1, r.indexOf('/')));
+        s.playable.remove(c.getPackageName());
         in.include = store.set("include"); in.exclude = store.set("exclude");
         in.previouslyListed = store.set("listed"); in.names = store.names();
         s.plan = Planner.plan(in);
