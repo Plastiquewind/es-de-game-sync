@@ -66,6 +66,7 @@ public class MainActivity extends Activity {
         super.onResume();
         sections.clear();
         layout = ""; // Switched tiles move to their section now.
+        SyncService.start(this); // Does nothing while sync is off. Android may have stopped it.
         lib.store.p.registerOnSharedPreferenceChangeListener(onChange);
         load();
     }
@@ -86,7 +87,7 @@ public class MainActivity extends Activity {
                 if (isDestroyed()) return;
                 if (before != edits) { load(); return; }
                 data = d;
-                if (screen == null) screen = lib.store.enabled() && allAllowed() ? Screen.GAMES : Screen.SETUP;
+                if (screen == null) screen = lib.store.setUp() && allAllowed() ? Screen.GAMES : Screen.SETUP;
                 if (!updateGames()) draw();
             });
         });
@@ -187,7 +188,7 @@ public class MainActivity extends Activity {
         title(header, "ES-DE Game Sync", statusText());
         if (st.enabled()) headerButton(header, "Sync now", this::syncNow); else headerButton(header, "Turn on sync", this::startSync);
         headerButton(header, "Settings", () -> go(Screen.SETTINGS));
-        page.addView(ui.hints("A", "Show or hide", null, "Y", "Sync now", (Runnable) this::syncNow,
+        page.addView(ui.hints("A", "Show or hide", null, "Y", st.enabled() ? "Sync now" : "Turn on sync", (Runnable) this::syncNow,
                 "X", "Settings", (Runnable) () -> go(Screen.SETTINGS), "B", "Exit", (Runnable) this::finish));
         if (data.state == null) return null;
 
@@ -314,7 +315,7 @@ public class MainActivity extends Activity {
         List<Step> steps = steps();
         int done = 0;
         for (Step s : steps) if (s.done) done++;
-        title(header, lib.store.enabled() ? "Permissions" : "Set up Game Sync", done + " of " + steps.size() + " done");
+        title(header, lib.store.setUp() ? "Permissions" : "Set up Game Sync", done + " of " + steps.size() + " done");
         if (!lib.store.enabled() && data.state != null) headerButton(header, "Start sync", this::startSync);
         View first = null;
         for (Step s : steps) {
@@ -323,7 +324,7 @@ public class MainActivity extends Activity {
         }
         if (first == null) first = page.findViewWithTag("header:Start sync");
         if (first == null) first = body.getChildAt(0);
-        page.addView(ui.hints("A", "Select", null, "B", lib.store.enabled() ? "Back" : "Exit", (Runnable) this::onBackPressed));
+        page.addView(ui.hints("A", "Select", null, "B", lib.store.setUp() ? "Back" : "Exit", (Runnable) this::onBackPressed));
         return first;
     }
     private View add(LinearLayout body, String tag, View v) { v.setTag(tag); body.addView(v); return v; }
@@ -425,15 +426,17 @@ public class MainActivity extends Activity {
     // Gamepad
 
     @Override public boolean onKeyDown(int key, KeyEvent e) {
-        if (screen == Screen.GAMES && e.getRepeatCount() == 0) {
-            if (key == KeyEvent.KEYCODE_BUTTON_Y) { syncNow(); return true; }
-            if (key == KeyEvent.KEYCODE_BUTTON_X) { go(Screen.SETTINGS); return true; }
+        if (key == KeyEvent.KEYCODE_BUTTON_X || key == KeyEvent.KEYCODE_BUTTON_Y) {
+            if (screen == Screen.GAMES && e.getRepeatCount() == 0) {
+                if (key == KeyEvent.KEYCODE_BUTTON_Y) syncNow(); else go(Screen.SETTINGS);
+            }
+            return true; // Otherwise Android may turn it into a key that presses the selected item.
         }
         return super.onKeyDown(key, e);
     }
     @Override public void onBackPressed() {
         if (screen == Screen.SETTINGS) go(Screen.GAMES);
-        else if (screen == Screen.SETUP && lib.store.enabled()) go(Screen.SETTINGS);
+        else if (screen == Screen.SETUP && lib.store.setUp()) go(Screen.SETTINGS);
         else super.onBackPressed();
     }
 }

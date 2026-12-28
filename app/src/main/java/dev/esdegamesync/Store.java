@@ -10,6 +10,8 @@ final class Store {
     Store(Context c) { p = c.getSharedPreferences("sync", Context.MODE_PRIVATE); }
 
     boolean enabled() { return p.getBoolean("enabled", false); }
+    /** Whether sync was ever started, even if it is off now. */
+    boolean setUp() { return p.contains("enabled"); }
     void setEnabled(boolean v) { p.edit().putBoolean("enabled", v).commit(); }
     String root() { return p.getString("root", null); }
     void setRoot(String v) { p.edit().putString("root", v).remove("listed").commit(); }
