@@ -1,4 +1,7 @@
 plugins { id 'com.android.application' }
+// The release key stays out of the repository: its path and passwords are in ~/.gradle/gradle.properties.
+def releaseKey = findProperty('esdeGameSyncKeystore')
+if (!releaseKey) logger.warn('No release key set, signing with the debug key. Do not publish this build.')
 android {
     namespace 'dev.esdegamesync'
     compileSdk 34
@@ -9,8 +12,16 @@ android {
         versionCode 4
         versionName '0.1.0'
     }
-    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.debug } }
+    signingConfigs {
+        if (releaseKey) release {
+            storeFile file(releaseKey)
+            storePassword findProperty('esdeGameSyncKeystorePassword')
+            keyAlias 'release'
+            keyPassword findProperty('esdeGameSyncKeystorePassword')
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig releaseKey ? signingConfigs.release : signingConfigs.debug } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     lint { disable 'ExpiredTargetSdkVersion', 'QueryAllPackagesPermission', 'ScopedStorage', 'BatteryLife' }
 }
-dependencies { testImplementation 'junit:junit:4.13.2' }
+dependencies { testImplementation 'junit:junit:4.13.2', 'org.json:json:20240303' }

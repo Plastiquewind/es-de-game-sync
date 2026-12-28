@@ -28,6 +28,10 @@ public class MainActivity extends Activity {
     private final Map<String, Boolean> sections = new HashMap<>(); // Tiles stay put while the user switches them.
     private Ui ui;
     private Library lib;
+    private Updater updater;
+    private View versionRow; // Only while the settings are shown.
+    private boolean installWanted; // Pressed Update; continue to Android's installer when possible.
+    private boolean resumed;
     private Data data;
     private Screen screen;
     private LinearLayout page;
@@ -43,7 +47,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        ui = new Ui(this); lib = new Library(this);
+        ui = new Ui(this); lib = new Library(this); updater = Updater.get(this);
         page = ui.box(LinearLayout.VERTICAL);
         page.setClipChildren(true); // Scrolled tiles must not show through the header.
         setContentView(page);
@@ -69,8 +73,13 @@ public class MainActivity extends Activity {
         SyncService.start(this); // Does nothing while sync is off. Android may have stopped it.
         lib.store.p.registerOnSharedPreferenceChangeListener(onChange);
         load();
+        resumed = true;
+        updater.listener = this::updaterChanged;
+        updater.returned();
+        updater.checkIfDue();
+        updaterChanged(); // It may have moved on while we were away.
     }
-    @Override protected void onPause() { lib.store.p.unregisterOnSharedPreferenceChangeListener(onChange); super.onPause(); }
+    @Override protected void onPause() { resumed = false; updater.listener = null; lib.store.p.unregisterOnSharedPreferenceChangeListener(onChange); super.onPause(); }
     @Override protected void onDestroy() { io.shutdown(); icons.shutdownNow(); super.onDestroy(); }
 
     private void load() {
@@ -121,7 +130,7 @@ public class MainActivity extends Activity {
         return all;
     }
     private String layoutOf(List<Planner.App> all) {
-        StringBuilder b = new StringBuilder().append(lib.store.enabled());
+        StringBuilder b = new StringBuilder().append(lib.store.enabled()).append(updater.release != null ? updater.release.version : "");
         for (Planner.App a : all) b.append('\n').append(a.pkg).append(' ').append(a.label);
         return b.toString();
     }
@@ -129,6 +138,7 @@ public class MainActivity extends Activity {
     private void draw() {
         if (data == null) return;
         tiles.clear();
+        versionRow = null;
         View f = getCurrentFocus();
         boolean waiting = restore != null && scroll != null; // Redrawn before the last one was shown.
         Object tag = waiting ? restoreTag : f != null ? f.getTag() : null;
@@ -188,9 +198,11 @@ public class MainActivity extends Activity {
         title(header, "ES-DE Game Sync", statusText());
         if (st.enabled()) headerButton(header, "Sync now", this::syncNow); else headerButton(header, "Turn on sync", this::startSync);
         headerButton(header, "Settings", () -> go(Screen.SETTINGS));
-        page.addView(ui.hints("A", "Show or hide", null, "Y", st.enabled() ? "Sync now" : "Turn on sync", (Runnable) this::syncNow,
+        page.addView(ui.hints("A", updater.release != null ? "Select" : "Show or hide", null, "Y", st.enabled() ? "Sync now" : "Turn on sync", (Runnable) this::syncNow,
                 "X", "Settings", (Runnable) () -> go(Screen.SETTINGS), "B", "Exit", (Runnable) this::finish));
-        if (data.state == null) return null;
+        View update = updater.release == null ? null : add(body, "update", ui.row("Version " + updater.release.version + " is available",
+                "You have " + updater.installed, "Update", false, this::pressedUpdate));
+        if (data.state == null) return update;
 
         Set<String> on = shown();
         List<Planner.App> in = new ArrayList<>(), out = new ArrayList<>();
@@ -200,12 +212,12 @@ public class MainActivity extends Activity {
             sections.putIfAbsent(a.pkg, on.contains(a.pkg));
             (sections.get(a.pkg) ? in : out).add(a);
         }
-        count = heading(body, "In Android Games", "", 0);
+        count = heading(body, "In Android Games", "", update != null ? 8 : 0);
         View first = grid(body, in, on);
         heading(body, "Other apps", "not shown in ES-DE", 16);
         View other = grid(body, out, on);
         updateCount(on);
-        return first != null ? first : other;
+        return update != null ? update : first != null ? first : other;
     }
 
     /** Packages that have an entry, or will after the next sync. */
@@ -304,9 +316,8 @@ public class MainActivity extends Activity {
         }));
         add(body, "root", ui.row("ROMs folder", rootText(), "Change", false, this::chooseRoot));
         add(body, "perm", ui.row("Permissions", "Everything Game Sync needs", allAllowed() ? "All allowed" : "Needs attention", allAllowed(), () -> go(Screen.SETUP)));
-        String version = "";
-        try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException ignored) { }
-        View v = ui.row("Version", version, null, false, () -> { }); v.setFocusable(false); v.setClickable(false); body.addView(v);
+        versionRow = add(body, "version", ui.row("Version", "", "", false, this::pressedUpdate));
+        showVersion();
         page.addView(ui.hints("A", "Select", null, "B", "Back", (Runnable) this::onBackPressed));
         return first;
     }
@@ -400,6 +411,54 @@ public class MainActivity extends Activity {
         if (!remove.isEmpty()) m.append(m.length() > 0 ? "\n\n" : "").append("Will remove, no longer installed: ").append(String.join(", ", remove));
         if (m.length() == 0) { start.run(); return; }
         new AlertDialog.Builder(this).setTitle("Start sync").setMessage(m).setPositiveButton("Start", (d, i) -> start.run()).setNegativeButton("Cancel", null).show();
+    }
+
+    // Updates of this app
+
+    private void updaterChanged() {
+        if (installWanted && resumed && updater.state == Updater.State.READY && updater.error == null
+                && getPackageManager().canRequestPackageInstalls()) {
+            installWanted = false;
+            updater.install(); // Reports back here.
+            return;
+        }
+        if (versionRow != null) showVersion();
+        else if (screen == Screen.GAMES && data != null && !updater.busy() && !updateGames()) draw();
+    }
+    private void showVersion() {
+        boolean failed = updater.error != null;
+        String detail = updater.installed + (failed ? ". " + updater.error
+                : updater.release != null ? ". Version " + updater.release.version + " is available" : "");
+        String value;
+        switch (updater.state) {
+            case CHECKING: value = "Checking…"; break;
+            case CURRENT: value = failed ? "Try again" : "Up to date"; break;
+            case AVAILABLE: value = failed ? "Try again" : "Update"; break;
+            case DOWNLOADING: value = "Downloading " + updater.percent + "%"; break;
+            case READY: value = "Install"; break;
+            case INSTALLING: value = "Installing…"; break;
+            default: value = failed ? "Try again" : "Check for update";
+        }
+        ui.setRow(versionRow, detail, value, updater.state == Updater.State.CURRENT && !failed);
+    }
+
+    /** Checks for a new version, or offers the one that was found. */
+    private void pressedUpdate() {
+        if (updater.busy()) { if (screen != Screen.SETTINGS) go(Screen.SETTINGS); return; }
+        Release r = updater.release;
+        if (r == null) { updater.check(true); return; }
+        new AlertDialog.Builder(this).setTitle("Update to " + r.version).setMessage(r.notes.isEmpty() ? "Installed now: " + updater.installed : r.notes)
+                .setPositiveButton("Update", (d, i) -> startUpdate()).setNegativeButton("Cancel", null).show();
+    }
+    private void startUpdate() {
+        if (screen != Screen.SETTINGS) go(Screen.SETTINGS); // Shows the progress.
+        installWanted = true;
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            toast("Allow Game Sync to install its update");
+            open(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, true);
+        }
+        if (updater.state != Updater.State.READY) updater.download();
+        else { updater.error = null; updaterChanged(); }
     }
 
     private String rootText() {

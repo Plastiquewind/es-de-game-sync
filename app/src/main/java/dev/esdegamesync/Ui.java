@@ -73,6 +73,14 @@ final class Ui {
         return l;
     }
 
+    /** Changes what a row made with a value says, without touching the selection. */
+    void setRow(View row, String detail, String value, boolean ok) {
+        LinearLayout l = (LinearLayout) row;
+        ((TextView) ((LinearLayout) l.getChildAt(0)).getChildAt(1)).setText(detail);
+        TextView v = (TextView) l.getChildAt(1);
+        v.setText(value); v.setTextColor(color(ok ? R.color.ok : R.color.accent));
+    }
+
     /** Bottom bar with button hints, given as key and meaning in turn. They work as touch buttons too. */
     LinearLayout hints(Object... keysAndActions) {
         LinearLayout l = box(LinearLayout.HORIZONTAL);
