@@ -15,9 +15,27 @@ final class Store {
     void setRoot(String v) { p.edit().putString("root", v).remove("listed").commit(); }
     /** When entries last changed without ES-DE having restarted since, or 0. */
     long changedAt() { return p.getLong("changedAt", 0); }
-    void setChangedAt(long v) { p.edit().putLong("changedAt", v).commit(); }
-    String status() { return p.getString("status", "Not synced yet"); }
-    void setStatus(String v) { p.edit().putString("status", v).apply(); }
+    void setChangedAt(long v) {
+        SharedPreferences.Editor e = p.edit().putLong("changedAt", v);
+        if (v == 0) e.remove("recent");
+        e.commit();
+    }
+    /** Remembers a change for the update screen, as "+package/name" or "-package/name". */
+    void addRecent(boolean added, String pkg, String name) {
+        Set<String> s = set("recent");
+        s.removeIf(x -> x.startsWith(pkg + "/", 1));
+        s.add((added ? "+" : "-") + pkg + "/" + name);
+        setSet("recent", s);
+    }
+    /** Why the last sync did nothing, or null if it worked. */
+    String problem() { return p.getString("problem", null); }
+    /** When the list last changed, or 0. */
+    long lastChange() { return p.getLong("lastChange", 0); }
+    void setResult(String problem, boolean changed) {
+        SharedPreferences.Editor e = p.edit().putString("problem", problem).putLong("checkedAt", System.currentTimeMillis());
+        if (changed) e.putLong("lastChange", System.currentTimeMillis());
+        e.apply();
+    }
     Set<String> set(String key) { return new HashSet<>(p.getStringSet(key, Set.of())); }
     void setSet(String key, Set<String> v) { p.edit().putStringSet(key, new HashSet<>(v)).commit(); }
 

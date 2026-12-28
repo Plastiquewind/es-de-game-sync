@@ -1,0 +1,13 @@
+<!-- A gamepad inside two sync arrows. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFB74D" android:strokeWidth="4.2" android:pathData="M29.6,45.1A26,26 0 0 1 75.3,39.1" />
+    <path android:fillColor="#FFB74D" android:pathData="M70.8,41.8L79.2,35.6L79.3,48.2Z" />
+    <path android:strokeColor="#FFB74D" android:strokeWidth="4.2" android:pathData="M78.4,62.9A26,26 0 0 1 32.7,68.9" />
+    <path android:fillColor="#FFB74D" android:pathData="M37.2,66.2L28.8,72.4L28.7,59.8Z" />
+    <group android:pivotX="54" android:pivotY="56.5" android:scaleX="0.66" android:scaleY="0.66" android:translateY="-2.5">
+        <path android:fillColor="#E9EDF2" android:pathData="M42,43h24c8,0 12,6 13.500,15c1.200,7.500 -1,12 -5.500,12c-5,0 -7,-6 -11,-6h-18c-4,0 -6,6 -11,6c-4.500,0 -6.700,-4.500 -5.500,-12c1.500,-9 5.500,-15 13.500,-15z" />
+        <path android:fillColor="#1C2A3A" android:pathData="M42.200,47.500h3.600v3.200h3.200v3.600h-3.200v3.200h-3.600v-3.200h-3.200v-3.600h3.200z" />
+        <path android:fillColor="#1C2A3A" android:pathData="M58.7,55a2.8,2.8 0 1 1 5.6,0a2.8,2.8 0 1 1 -5.6,0z" />
+        <path android:fillColor="#1C2A3A" android:pathData="M64,50a2.8,2.8 0 1 1 5.6,0a2.8,2.8 0 1 1 -5.6,0z" />
+    </group>
+</vector>

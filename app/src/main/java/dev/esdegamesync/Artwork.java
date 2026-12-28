@@ -57,7 +57,21 @@ final class Artwork {
         return saved;
     }
 
-    private static Bitmap icon(Context c, String pkg) throws PackageManager.NameNotFoundException {
+    /** The app's icon, or once it is uninstalled the picture ES-DE still has. Null if there is neither. */
+    static Bitmap iconOrPicture(Context c, String pkg, String name) {
+        try { return icon(c, pkg); } catch (PackageManager.NameNotFoundException ignored) { }
+        try {
+            File f = new File(Esde.mediaDirectory(), "androidgames/screenshots/" + name + ".png");
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(f.getPath(), o);
+            o.inSampleSize = Math.max(1, Math.max(o.outWidth, o.outHeight) / SIZE);
+            o.inJustDecodeBounds = false;
+            return BitmapFactory.decodeFile(f.getPath(), o);
+        } catch (IOException e) { return null; }
+    }
+
+    static Bitmap icon(Context c, String pkg) throws PackageManager.NameNotFoundException {
         PackageManager pm = c.getPackageManager();
         ApplicationInfo a = pm.getApplicationInfo(pkg, 0);
         Drawable d = null;

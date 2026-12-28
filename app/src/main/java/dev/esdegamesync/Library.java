@@ -103,6 +103,7 @@ final class Library {
         for (Map.Entry<String, String> e : s.in.entries.entrySet()) {
             if (s.plan.delete.contains(e.getKey())) {
                 Files.deleteIfExists(new File(s.games, e.getKey()).toPath());
+                store.addRecent(false, e.getValue(), Artwork.baseName(e.getKey()));
                 changed = true;
             } else listed.add(e.getValue());
         }
@@ -112,6 +113,7 @@ final class Library {
             Files.move(tmp.toPath(), new File(s.games, e.getKey()).toPath(), StandardCopyOption.REPLACE_EXISTING);
             names.put(e.getValue(), e.getKey());
             listed.add(e.getValue());
+            store.addRecent(true, e.getValue(), Artwork.baseName(e.getKey()));
             changed = true;
         }
         if (!s.plan.newlyExcluded.isEmpty()) {
@@ -131,7 +133,10 @@ final class Library {
         State s = read(root);
         boolean changed = false;
         for (Map.Entry<String, String> e : s.in.entries.entrySet())
-            if (e.getValue().equals(pkg)) changed |= Files.deleteIfExists(new File(s.games, e.getKey()).toPath());
+            if (e.getValue().equals(pkg) && Files.deleteIfExists(new File(s.games, e.getKey()).toPath())) {
+                store.addRecent(false, pkg, Artwork.baseName(e.getKey()));
+                changed = true;
+            }
         return changed;
     }
 }

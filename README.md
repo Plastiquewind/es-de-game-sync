@@ -10,7 +10,7 @@ This is an unofficial companion app, not part of ES-DE.
 - Adds an entry for each launchable app marked as a game. Known emulators and apps already listed in another ES-DE system are skipped.
 - Removes entries only for apps that are no longer installed. Entries it cannot read are left alone.
 - Matches entries by package name, so custom names are kept. A reinstalled game gets its previous name back.
-- Does not bring back an entry you deleted in ES-DE. Each app has a switch to add or hide it.
+- Does not bring back an entry you deleted in ES-DE. In the app, select a game or app to show or hide it.
 - Saves the app icon for entries that have no picture. Existing pictures are never replaced.
 - Restarts ES-DE to show changes, only after ES-DE has been on screen for about two seconds.
 - Does nothing while the ROMs folder is unavailable.
@@ -18,9 +18,9 @@ This is an unofficial companion app, not part of ES-DE.
 ## Setup
 
 1. Install the APK and open the app.
-2. Allow each permission it lists.
+2. Go through the setup list and allow each permission.
 3. In ES-DE, turn on `Main menu > Other settings > Enable custom event scripts`, then restart ES-DE once after sync has started.
-4. Check the preview of the first sync and tap `Start automatic sync`.
+4. Choose `Start sync` and check what the first sync will add and remove.
 
 Requires Android 11 or later.
 
@@ -34,7 +34,7 @@ Requires Android 11 or later.
 
 ## How the restart works
 
-An ordinary app may not be able to close another app: Android 14 forbids it, and a Retroid Pocket 5 on Android 13 ignored the request too. So the app installs `ES-DE/scripts/startup/esde-game-sync.sh`, which ES-DE runs when it starts. The script waits for the file `esde-game-sync.reload` and then ends the ES-DE process it belongs to. `RestartActivity` covers the screen meanwhile and opens ES-DE again.
+An ordinary app may not be able to close another app: Android 14 forbids it, and a Retroid Pocket 5 on Android 13 ignored the request too. So the app installs `ES-DE/scripts/startup/esde-game-sync.sh`, which ES-DE runs when it starts. The script waits for the file `esde-game-sync.reload` and then ends the ES-DE process it belongs to. `RestartActivity` covers the screen meanwhile, shows which games were added or removed, and opens ES-DE again.
 
 ## Code
 
@@ -46,7 +46,8 @@ An ordinary app may not be able to close another app: Android 14 forbids it, and
 | `Esde` | ES-DE's folders and settings, what is on screen |
 | `SyncService` | Reacts to events, syncs, decides when to restart ES-DE |
 | `RestartActivity` | Restarts ES-DE behind a cover screen |
-| `MainActivity` | Setup, status and per-app switches |
+| `MainActivity` | Games, settings and setup screens, for gamepad and touch |
+| `Ui` | Shared look: tiles, rows, buttons, button hints |
 
 `app/src/main/res/raw/emulators.txt` comes from the package names in ES-DE's `es_find_rules.xml`, minus two real games whose names some emulator forks reuse.
 
@@ -62,4 +63,4 @@ The APK is written to `app/build/outputs/apk/release/`. Release builds are signe
 
 ## Tested
 
-Retroid Pocket 5, Android 13, ES-DE 3.5.0 as the home app, ROMs on an SD card. Not tested yet: start after a reboot, removing and reinserting the SD card, and ES-DE when it is not the home app.
+Retroid Pocket 5, Android 13, ES-DE 3.5.0 as the home app, ROMs on an SD card. Sync also starts by itself after a reboot. Not tested yet: removing and reinserting the SD card, and ES-DE when it is not the home app.

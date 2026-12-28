@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#0E1217</color>
+    <color name="bar">#0A0D11</color>
+    <color name="tile">#171D25</color>
+    <color name="tile_off">#12171D</color>
+    <color name="button">#1C232C</color>
+    <color name="focused">#26303C</color>
+    <color name="pressed">#303C4A</color>
+    <color name="badge">#2A323D</color>
+    <color name="text">#E9EDF2</color>
+    <color name="muted">#93A0B0</color>
+    <color name="accent">#FFB74D</color>
+    <color name="ok">#4FD18B</color>
+    <color name="icon_bg">#1C2A3A</color>
+</resources>

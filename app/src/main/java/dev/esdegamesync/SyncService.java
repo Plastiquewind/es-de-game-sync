@@ -5,7 +5,6 @@ import android.content.*;
 import android.os.*;
 import android.util.Log;
 import java.io.File;
-import java.text.DateFormat;
 import java.util.*;
 
 /** Stays running to hear about installs and uninstalls, syncs the files, then reloads ES-DE. */
@@ -67,11 +66,10 @@ public class SyncService extends Service {
     private void sync() {
         Store store = lib.store;
         if (!store.enabled()) return;
-        String now = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date());
         try {
             synchronized (Library.LOCK) {
                 File root = lib.root();
-                if (root == null) { store.setStatus(now + ": ROMs folder not available, nothing changed"); Log.i(TAG, "No ROMs folder"); return; }
+                if (root == null) { store.setResult("ROMs folder not available", false); Log.i(TAG, "No ROMs folder"); return; }
                 Library.State s = lib.read(root);
                 if (!s.plan.delete.isEmpty()) { SystemClock.sleep(1500); s = lib.read(root); } // Confirm before deleting.
                 boolean changed = lib.apply(s);
@@ -82,12 +80,12 @@ public class SyncService extends Service {
                 try { changed |= Artwork.saveMissing(this, entries) > 0; }
                 catch (Exception e) { Log.w(TAG, "Icons not saved", e); } // Entries matter more than pictures.
                 Log.i(TAG, "Synced, added " + s.plan.add + ", removed " + s.plan.delete);
-                store.setStatus(now + ": added " + s.plan.add.size() + ", removed " + s.plan.delete.size());
+                store.setResult(null, !s.plan.isEmpty());
                 if (changed) { store.setChangedAt(System.currentTimeMillis()); attempts = 0; }
             }
         } catch (Exception e) {
             Log.e(TAG, "Sync failed", e);
-            store.setStatus(now + ": failed, " + e.getMessage());
+            store.setResult("Sync failed: " + e.getMessage(), false);
         }
         if (store.changedAt() != 0) scheduleReload(300);
     }
