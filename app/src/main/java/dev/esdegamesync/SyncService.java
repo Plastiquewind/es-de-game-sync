@@ -115,7 +115,7 @@ public class SyncService extends Service {
         if (store.changedAt() != 0) scheduleReload(300);
     }
 
-    /** Offers to add new apps that are not marked as games, and withdraws offers that no longer apply. */
+    /** Offers to add new apps that are not recognised as games, and withdraws offers that no longer apply. */
     private void askAboutNewApps(Planner.Input in) {
         NotificationManager nm = getSystemService(NotificationManager.class);
         Map<String, Planner.App> undecided = new HashMap<>();
@@ -128,12 +128,12 @@ public class SyncService extends Service {
             justInstalled.remove(pkg);
             Planner.App a = undecided.get(pkg);
             if (a == null) continue;
-            Log.i(TAG, "Not marked as a game, asking about " + pkg);
+            Log.i(TAG, "Not recognised as a game, asking about " + pkg);
             PendingIntent add = PendingIntent.getForegroundService(this, 0,
                     new Intent(ADD, android.net.Uri.fromParts("package", pkg, null), this, SyncService.class), PendingIntent.FLAG_IMMUTABLE);
             Notification.Builder b = new Notification.Builder(this, "ask").setSmallIcon(R.drawable.ic_sync)
                     .setContentTitle("Add " + a.label + " to ES-DE?")
-                    .setContentText("It is not marked as a game, so it was not added automatically.")
+                    .setContentText("It was not recognised as a game, so it was not added automatically.")
                     .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE))
                     .setAutoCancel(true)
                     .addAction(new Notification.Action.Builder(null, "Add", add).build());

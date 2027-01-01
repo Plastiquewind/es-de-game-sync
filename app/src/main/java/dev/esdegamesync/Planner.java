@@ -72,7 +72,19 @@ final class Planner {
         return p;
     }
 
-    /** Launchable apps not marked as games that the user has not decided on. Many ports lack the mark. */
+    private static final String EPIC_STORE = "com.epicgames.portal";
+    /** Start screens that come with Unreal, Unity, Godot and Cocos. */
+    private static final List<String> ENGINES = List.of("com.epicgames.unreal.", "com.epicgames.ue4.", "com.unity3d.player.",
+            "com.godot.game.", "org.cocos2dx.");
+
+    /** Whether an app without the game mark is a game anyway, judging by its store or engine. The installer may be null. */
+    static boolean looksLikeGame(String pkg, String activity, String installer) {
+        if (EPIC_STORE.equals(installer) && !EPIC_STORE.equals(pkg)) return true; // The store also installs itself.
+        for (String e : ENGINES) if (activity.startsWith(e)) return true;
+        return false;
+    }
+
+    /** Launchable apps not recognised as games that the user has not decided on. */
     static List<App> undecided(Input in) {
         List<App> out = new ArrayList<>();
         for (App a : in.apps)

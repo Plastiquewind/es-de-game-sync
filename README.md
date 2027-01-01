@@ -7,8 +7,8 @@ This is an unofficial companion app, not part of ES-DE.
 ## What it does
 
 - Listens for installs and uninstalls in a foreground service that starts at boot. It also compares the full list when it starts and when an SD card is mounted.
-- Adds an entry for each launchable app marked as a game. Known emulators and apps already listed in another ES-DE system are skipped.
-- Asks about a newly installed app that is not marked as a game, since many ports lack the mark. Press `Add` on the notification to put it in the list.
+- Adds an entry for each launchable app that is marked as a game, comes from the Epic Games Store, or opens with the standard start screen of Unreal, Unity, Godot or Cocos. Known emulators and apps already listed in another ES-DE system are skipped.
+- Asks about a newly installed app that it does not recognise as a game, since many ports lack the mark. Press `Add` on the notification to put it in the list.
 - Removes entries only for apps that are no longer installed. Entries it cannot read are left alone.
 - Matches entries by package name, so custom names are kept. A reinstalled game gets its previous name back.
 - Does not bring back an entry you deleted in ES-DE. In the app, select a game or app to show or hide it.

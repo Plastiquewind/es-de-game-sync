@@ -15,6 +15,13 @@ public class PlannerTest {
         app("a.game", "Game", true); app("a.tool", "Tool", false);
         assertEquals(Map.of("Game.app", "a.game"), Planner.plan(in).add);
     }
+    @Test public void recognisesGamesByStoreAndEngine() {
+        assertTrue(Planner.looksLikeGame("a.game", "a.game.Main", "com.epicgames.portal"));
+        assertTrue(Planner.looksLikeGame("a.game", "com.epicgames.unreal.GameActivity", null));
+        assertTrue(Planner.looksLikeGame("a.game", "com.unity3d.player.UnityPlayerActivity", "com.android.vending"));
+        assertFalse(Planner.looksLikeGame("com.epicgames.portal", "com.epicgames.portal.ui.MainActivity", "com.epicgames.portal"));
+        assertFalse(Planner.looksLikeGame("a.tool", "a.tool.Main", null));
+    }
     @Test public void undecidedAreOnlyUnmarkedAppsWithoutAChoice() {
         app("a.port", "Port", false); app("a.game", "Game", true); app("a.listed", "Listed", false); entry("Listed.app", "a.listed");
         app("a.hidden", "Hidden", false); in.exclude.add("a.hidden");

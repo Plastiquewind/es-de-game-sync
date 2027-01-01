@@ -63,7 +63,8 @@ final class Library {
         for (ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
             ApplicationInfo a = r.activityInfo.applicationInfo;
             if (a.packageName.equals(ESDE) || a.packageName.equals(c.getPackageName()) || !seen.add(a.packageName)) continue;
-            boolean game = a.category == ApplicationInfo.CATEGORY_GAME || (a.flags & ApplicationInfo.FLAG_IS_GAME) != 0;
+            boolean game = a.category == ApplicationInfo.CATEGORY_GAME || (a.flags & ApplicationInfo.FLAG_IS_GAME) != 0
+                    || Planner.looksLikeGame(a.packageName, r.activityInfo.name, installer(pm, a.packageName));
             in.apps.add(new Planner.App(a.packageName, a.loadLabel(pm).toString(), game));
         }
         if (in.installed.size() < 10) throw new IOException("Android returned an incomplete app list");
@@ -93,6 +94,12 @@ final class Library {
         in.previouslyListed = store.set("listed"); in.names = store.names();
         s.plan = Planner.plan(in);
         return s;
+    }
+
+    /** The store an app came from, or null if unknown. */
+    private static String installer(PackageManager pm, String pkg) {
+        try { return pm.getInstallSourceInfo(pkg).getInstallingPackageName(); }
+        catch (PackageManager.NameNotFoundException e) { return null; } // Uninstalled meanwhile.
     }
 
     private Set<String> emulators() throws IOException {
