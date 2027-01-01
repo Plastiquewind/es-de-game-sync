@@ -10,6 +10,8 @@ import java.util.*;
 /** Stays running to hear about installs and uninstalls, syncs the files, then reloads ES-DE. */
 public class SyncService extends Service {
     static final String TAG = "EsdeGameSync";
+    private static final String ADD = "dev.esdegamesync.ADD";
+    private static final int ASK_ID = 2; // The notification's tag is the package.
     private HandlerThread thread;
     private Handler h;
     private Library lib;
@@ -18,6 +20,8 @@ public class SyncService extends Service {
     private Set<String> playable = new HashSet<>(); // Empty until the first sync.
     /** Wall clock times for the restart in the background: asked, done, and the change it did not work for. */
     private long askedAt, closedAt, failedFor;
+    /** Installed since the last successful sync. */
+    private final Set<String> justInstalled = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Runnable syncTask = this::sync, reloadTask = this::reload;
 
     static void start(Context c) {
@@ -32,6 +36,8 @@ public class SyncService extends Service {
             Log.i(TAG, "Event " + a + " " + i.getDataString());
             if (Intent.ACTION_SCREEN_ON.equals(a)) { if (lib.store.changedAt() != 0) scheduleReload(500); return; }
             if (Intent.ACTION_PACKAGE_REMOVED.equals(a) && i.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return;
+            if (Intent.ACTION_PACKAGE_ADDED.equals(a) && !i.getBooleanExtra(Intent.EXTRA_REPLACING, false) && i.getData() != null)
+                justInstalled.add(i.getData().getSchemeSpecificPart());
             // Short wait: groups bursts, yet finishes before the user is back in ES-DE.
             scheduleSync(Intent.ACTION_MEDIA_MOUNTED.equals(a) ? 4000 : 1200);
         }
@@ -42,6 +48,7 @@ public class SyncService extends Service {
         lib = new Library(this);
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("sync", "Background sync", NotificationManager.IMPORTANCE_MIN));
+        nm.createNotificationChannel(new NotificationChannel("ask", "New apps that may be games", NotificationManager.IMPORTANCE_DEFAULT));
         startForeground(1, new Notification.Builder(this, "sync").setSmallIcon(R.drawable.ic_sync)
                 .setContentTitle("Watching for installed and removed games")
                 .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE)).build());
@@ -58,6 +65,11 @@ public class SyncService extends Service {
 
     @Override public int onStartCommand(Intent i, int flags, int id) {
         if (!lib.store.enabled()) { stopSelf(); return START_NOT_STICKY; }
+        if (i != null && ADD.equals(i.getAction()) && i.getData() != null) {
+            String pkg = i.getData().getSchemeSpecificPart();
+            getSystemService(NotificationManager.class).cancel(pkg, ASK_ID);
+            h.post(() -> { synchronized (Library.LOCK) { lib.store.choose(pkg, true); } });
+        }
         scheduleSync(300);
         return START_STICKY;
     }
@@ -93,12 +105,41 @@ public class SyncService extends Service {
                 Log.i(TAG, "Synced, added " + s.plan.add + ", removed " + s.plan.delete);
                 store.setResult(null, !s.plan.isEmpty());
                 if (changed) { store.setChangedAt(System.currentTimeMillis()); attempts = 0; }
+                try { askAboutNewApps(s.in); }
+                catch (RuntimeException e) { Log.w(TAG, "Cannot ask about new apps", e); }
             }
         } catch (Exception e) {
             Log.e(TAG, "Sync failed", e);
             store.setResult("Sync failed: " + e.getMessage(), false);
         }
         if (store.changedAt() != 0) scheduleReload(300);
+    }
+
+    /** Offers to add new apps that are not marked as games, and withdraws offers that no longer apply. */
+    private void askAboutNewApps(Planner.Input in) {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        Map<String, Planner.App> undecided = new HashMap<>();
+        for (Planner.App a : Planner.undecided(in)) undecided.put(a.pkg, a);
+        for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications())
+            if (n.getId() == ASK_ID && !undecided.containsKey(n.getTag())) nm.cancel(n.getTag(), ASK_ID);
+        for (String pkg : new ArrayList<>(justInstalled)) {
+            // Not in the list yet if it was installed while we were reading; its own sync follows.
+            if (!in.installed.contains(pkg)) continue;
+            justInstalled.remove(pkg);
+            Planner.App a = undecided.get(pkg);
+            if (a == null) continue;
+            Log.i(TAG, "Not marked as a game, asking about " + pkg);
+            PendingIntent add = PendingIntent.getForegroundService(this, 0,
+                    new Intent(ADD, android.net.Uri.fromParts("package", pkg, null), this, SyncService.class), PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = new Notification.Builder(this, "ask").setSmallIcon(R.drawable.ic_sync)
+                    .setContentTitle("Add " + a.label + " to ES-DE?")
+                    .setContentText("It is not marked as a game, so it was not added automatically.")
+                    .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE))
+                    .setAutoCancel(true)
+                    .addAction(new Notification.Action.Builder(null, "Add", add).build());
+            try { b.setLargeIcon(Artwork.icon(this, pkg)); } catch (Exception ignored) { } // Fine without.
+            nm.notify(pkg, ASK_ID, b.build());
+        }
     }
 
     /**

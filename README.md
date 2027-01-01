@@ -8,6 +8,7 @@ This is an unofficial companion app, not part of ES-DE.
 
 - Listens for installs and uninstalls in a foreground service that starts at boot. It also compares the full list when it starts and when an SD card is mounted.
 - Adds an entry for each launchable app marked as a game. Known emulators and apps already listed in another ES-DE system are skipped.
+- Asks about a newly installed app that is not marked as a game, since many ports lack the mark. Press `Add` on the notification to put it in the list.
 - Removes entries only for apps that are no longer installed. Entries it cannot read are left alone.
 - Matches entries by package name, so custom names are kept. A reinstalled game gets its previous name back.
 - Does not bring back an entry you deleted in ES-DE. In the app, select a game or app to show or hide it.
@@ -28,7 +29,7 @@ Requires Android 11 or later. The app is always shown in landscape.
 | Permission | Why |
 |---|---|
 | All files access | Write entries, icons and the restart script |
-| Notifications | Show that the service is running |
+| Notifications | Show that the service is running and ask about new apps |
 | Unrestricted battery | Keep the service alive |
 | Usage access | Know when ES-DE is on screen |
 | Display over other apps | Reopen ES-DE after restarting it |

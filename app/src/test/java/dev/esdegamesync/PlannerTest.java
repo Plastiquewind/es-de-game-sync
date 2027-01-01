@@ -15,6 +15,15 @@ public class PlannerTest {
         app("a.game", "Game", true); app("a.tool", "Tool", false);
         assertEquals(Map.of("Game.app", "a.game"), Planner.plan(in).add);
     }
+    @Test public void undecidedAreOnlyUnmarkedAppsWithoutAChoice() {
+        app("a.port", "Port", false); app("a.game", "Game", true); app("a.listed", "Listed", false); entry("Listed.app", "a.listed");
+        app("a.hidden", "Hidden", false); in.exclude.add("a.hidden");
+        app("a.shown", "Shown", false); in.include.add("a.shown");
+        app("a.emu", "Emu", false); in.elsewhere.add("a.emu");
+        List<String> pkgs = new ArrayList<>();
+        for (Planner.App a : Planner.undecided(in)) pkgs.add(a.pkg);
+        assertEquals(List.of("a.port"), pkgs);
+    }
     @Test public void customNameIsKept() {
         app("a.game", "Need for Speed", true); entry("NFSMW.app", "a.game");
         assertTrue(Planner.plan(in).isEmpty());

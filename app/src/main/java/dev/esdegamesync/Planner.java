@@ -72,6 +72,15 @@ final class Planner {
         return p;
     }
 
+    /** Launchable apps not marked as games that the user has not decided on. Many ports lack the mark. */
+    static List<App> undecided(Input in) {
+        List<App> out = new ArrayList<>();
+        for (App a : in.apps)
+            if (!a.game && !in.entries.containsValue(a.pkg) && !in.include.contains(a.pkg)
+                    && !in.exclude.contains(a.pkg) && !in.elsewhere.contains(a.pkg)) out.add(a);
+        return out;
+    }
+
     private static String freeName(App a, Set<String> used) {
         String base = a.label.replaceAll("[:|\"/\\\\?*<>\\p{Cntrl}]", "").replaceAll("\\s+", " ").trim();
         base = base.replaceAll("^\\.+", "").replaceAll("[. ]+$", "");
